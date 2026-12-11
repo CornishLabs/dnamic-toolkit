@@ -135,7 +135,7 @@ def _numerical_errors(fun, best, bounds, rel_step=1e-4):
 
 def fit_two_mode_sidebands(x, k, n, *, carrier, nu_guess, carrier_window, fix_carrier=True,
                            red_sign=1.0, sigma_guess=None, offset_guess=None,
-                           nu_range=None, nbar_max=50.0, sigma_max=None):
+                           nu_range=None, nbar_max=50.0, sigma_max=None, fix=None):
     """Fit two sideband pairs to binomial data, excluding the carrier.
 
     Parameters
@@ -154,6 +154,11 @@ def fit_two_mode_sidebands(x, k, n, *, carrier, nu_guess, carrier_window, fix_ca
     sigma_guess, offset_guess, nu_range, nbar_max, sigma_max:
         Starting width, starting background, allowed (nu_min, nu_max), and the
         upper bounds on nbar and width. Defaults are taken from the data.
+    fix:
+        Optional {name: value} of parameters (any of ``PARAMS`` except
+        ``carrier``, which ``fix_carrier`` controls) held fixed, e.g. widths taken
+        from a pooled fit when fitting sparse per-trap data. Fixed parameters
+        have no error.
 
     Several starting points (the given and swapped-spread mode frequencies, low
     and high nbar) are tried and the best likelihood is kept. Errors are from the
@@ -183,6 +188,13 @@ def fit_two_mode_sidebands(x, k, n, *, carrier, nu_guess, carrier_window, fix_ca
     bounds = [(c_lo, c_hi), tuple(nu_range), tuple(nu_range), (0.0, 1.0), (0.0, 1.0),
               (0.0, nbar_max), (0.0, nbar_max), (0.5 * step, sigma_max),
               (0.5 * step, sigma_max), (0.0, 1.0)]
+    fix = dict(fix or {})
+    unknown = set(fix) - (set(PARAMS) - {"carrier"})
+    if unknown:
+        raise ValueError(f"cannot fix {sorted(unknown)}")
+    for name, value in fix.items():
+        i = PARAMS.index(name)
+        bounds[i] = (float(value), float(value))
 
     def unpack(theta):
         return dict(zip(PARAMS, theta))
@@ -213,9 +225,9 @@ def fit_two_mode_sidebands(x, k, n, *, carrier, nu_guess, carrier_window, fix_ca
         for i, j in ((1, 2), (3, 4), (5, 6), (7, 8)):
             theta[i], theta[j] = theta[j], theta[i]
     errors = _numerical_errors(fun, theta, bounds)
-    fixed = ("carrier",) if fix_carrier else ()
-    if fix_carrier:
-        errors[0] = np.nan
+    fixed = (("carrier",) if fix_carrier else ()) + tuple(fix)
+    for name in fixed:
+        errors[PARAMS.index(name)] = np.nan
     return SidebandFit(values=unpack(theta), errors=dict(zip(PARAMS, errors)), fixed=fixed,
                        neg_log_likelihood=f, used=used, red_sign=red_sign,
                        success=bool(getattr(res, "success", True)),

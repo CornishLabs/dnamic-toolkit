@@ -47,3 +47,22 @@ def test_fit_recovers_two_modes_from_binomial_data():
     assert np.isnan(e["carrier"])  # fixed
     pos = fit.sideband_positions()
     assert pos["red1"] == pytest.approx(v["nu1"]) and pos["blue2"] == pytest.approx(-v["nu2"])
+
+
+def test_fit_with_fixed_widths_and_free_carrier():
+    rng = np.random.default_rng(2)
+    truth = dict(carrier=8.0, nu1=126.0, nu2=145.0, blue1=0.4, blue2=0.35, nbar1=0.2,
+                 nbar2=0.1, sigma1=5.0, sigma2=5.0, offset=0.02)
+    x = np.arange(-200, 201, 2.0)
+    n = np.full(x.shape, 400)
+    k = rng.binomial(n, two_mode_sideband_spectrum(x, **truth))
+    fit = fit_two_mode_sidebands(x, k, n, carrier=0.0, fix_carrier=False,
+                                 nu_guess=(125.0, 145.0), carrier_window=60.0,
+                                 fix={"sigma1": 5.0, "sigma2": 5.0})
+    assert fit.values["carrier"] == pytest.approx(8.0, abs=1.5)
+    assert fit.values["sigma1"] == 5.0 and np.isnan(fit.errors["sigma1"])
+    assert fit.values["nu1"] == pytest.approx(126.0, abs=1.5)
+    assert np.isfinite(fit.errors["carrier"])
+    with pytest.raises(ValueError):
+        fit_two_mode_sidebands(x, k, n, carrier=0.0, nu_guess=(125.0, 145.0),
+                               carrier_window=60.0, fix={"carrier": 0.0})
