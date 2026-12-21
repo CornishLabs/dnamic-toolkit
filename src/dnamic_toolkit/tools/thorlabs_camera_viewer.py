@@ -1205,6 +1205,25 @@ class CameraViewer(QtWidgets.QMainWindow):
         event.accept()
 
 
+def list_cameras() -> int:
+    """Print every connected Thorlabs camera's ID, model and name, then return."""
+    from thorlabs_tsi_sdk.tl_camera import TLCameraSDK
+
+    with TLCameraSDK() as sdk:
+        camera_ids = list(sdk.discover_available_cameras())
+        if not camera_ids:
+            print("No Thorlabs scientific cameras were discovered")
+            return 1
+        for camera_id in camera_ids:
+            try:
+                with sdk.open_camera(camera_id) as camera:
+                    print(f"{camera_id}: {camera.model}, name {camera.name!r}")
+            except Exception as error:
+                # A camera already open in another viewer cannot be opened again.
+                print(f"{camera_id}: could not open ({error})")
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         description="View and measure a locally connected Thorlabs camera"
@@ -1213,11 +1232,18 @@ def build_parser() -> argparse.ArgumentParser:
         "--camera-id",
         help="camera ID or serial number to open (default: first camera found)",
     )
+    parser.add_argument(
+        "--list",
+        action="store_true",
+        help="print the connected cameras' IDs and exit",
+    )
     return parser
 
 
 def main(argv: Sequence[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
+    if args.list:
+        return list_cameras()
     app = QtWidgets.QApplication(sys.argv[:1])
     app.setApplicationName("dnamic Thorlabs camera viewer")
     window = CameraViewer(camera_id=args.camera_id)
